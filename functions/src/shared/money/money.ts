@@ -1,0 +1,15 @@
+import { z } from 'zod';
+import { ValidationError } from '../errors/domain-error';
+export const currencySchema = z.enum(['GHS']);
+export type Currency = z.infer<typeof currencySchema>;
+export const moneySchema = z.object({ amountMinor: z.number().int(), currency: currencySchema });
+export type Money = z.infer<typeof moneySchema>;
+export const ghs = (amountMinor: number): Money => ({ amountMinor, currency: 'GHS' });
+const same = (a: Money, b: Money) => { if (a.currency !== b.currency) throw new ValidationError('Currency mismatch'); };
+export const addMoney = (a: Money, b: Money): Money => { same(a,b); return { ...a, amountMinor: a.amountMinor + b.amountMinor }; };
+export const subtractMoney = (a: Money, b: Money): Money => { same(a,b); return { ...a, amountMinor: a.amountMinor - b.amountMinor }; };
+export const percentOf = (amount: Money, basisPoints: number): Money => ({ ...amount, amountMinor: Math.round((amount.amountMinor * basisPoints) / 10000) });
+export const calculateCommission = (gross: Money, rule: { basisPoints: number; fixedMinor: number }): Money => addMoney(percentOf(gross, rule.basisPoints), { amountMinor: rule.fixedMinor, currency: gross.currency });
+export const calculateTax = percentOf;
+export const calculateRefund = (paid: Money, refundableBasisPoints: number, fee: Money): Money => subtractMoney(percentOf(paid, refundableBasisPoints), fee);
+export const calculatePayout = (gross: Money, commission: Money, pspFee: Money, tax: Money): Money => subtractMoney(subtractMoney(subtractMoney(gross, commission), pspFee), tax);

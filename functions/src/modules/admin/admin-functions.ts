@@ -1,0 +1,11 @@
+import { getAuth } from 'firebase-admin/auth';
+import { onCall } from 'firebase-functions/v2/https';
+import { z } from 'zod';
+import { requirePermission, Role, permissions } from '../../shared/auth/claims';
+import { parseOrThrow } from '../../shared/validation/zod';
+import { AuthenticationError } from '../../shared/errors/domain-error';
+import { writeAuditLog } from '../audit/audit-service';
+const roleSchema = z.object({ uid:z.string().min(3), roles:z.array(z.enum(['guest','host','organizer','staff','admin'])).min(1), reason:z.string().min(8) });
+const permissionSchema = z.object({ uid:z.string().min(3), permissions:z.array(z.enum(permissions)).default([]), reason:z.string().min(8) });
+export const assignRoles = onCall({ enforceAppCheck: true }, async request => { if(!request.auth) throw new AuthenticationError(); requirePermission(request.auth.token,'users.manage'); const input=parseOrThrow(roleSchema, request.data); const auth=getAuth(); const user=await auth.getUser(input.uid); const current=user.customClaims ?? {}; await auth.setCustomUserClaims(input.uid,{...current,roles:input.roles satisfies Role[]}); await writeAuditLog({action:'roles.assigned',actorId:request.auth.uid,actorRole:String(request.auth.token.roles),targetType:'user',targetId:input.uid,beforeSummary:{roles:current.roles},afterSummary:{roles:input.roles},reason:input.reason}); return {ok:true}; });
+export const assignPermissions = onCall({ enforceAppCheck: true }, async request => { if(!request.auth) throw new AuthenticationError(); requirePermission(request.auth.token,'users.manage'); const input=parseOrThrow(permissionSchema, request.data); const auth=getAuth(); const user=await auth.getUser(input.uid); const current=user.customClaims ?? {}; await auth.setCustomUserClaims(input.uid,{...current,permissions:input.permissions}); await writeAuditLog({action:'permissions.assigned',actorId:request.auth.uid,targetType:'user',targetId:input.uid,beforeSummary:{permissions:current.permissions},afterSummary:{permissions:input.permissions},reason:input.reason}); return {ok:true}; });

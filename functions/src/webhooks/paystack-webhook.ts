@@ -1,0 +1,6 @@
+import { createHash } from 'node:crypto';
+import { Timestamp } from 'firebase-admin/firestore';
+import { onRequest } from 'firebase-functions/v2/https';
+import { collections, db } from '../shared/firestore/collections';
+import { PaystackAdapter } from '../adapters/payments/paystack/paystack-adapter';
+export const paystackWebhook = onRequest({ cors:false }, async (req, res) => { if(req.method !== 'POST'){ res.status(405).send('method not allowed'); return; } const rawBody = Buffer.isBuffer(req.rawBody) ? req.rawBody : Buffer.from(JSON.stringify(req.body ?? {})); const adapter = new PaystackAdapter(process.env.PAYSTACK_SECRET_KEY ?? '', process.env.PAYSTACK_WEBHOOK_SECRET ?? ''); const valid = await adapter.verifyWebhookSignature(rawBody, req.headers); if(!valid){ res.status(401).send('invalid signature'); return; } const event = await adapter.parseWebhookEvent(rawBody, req.headers); const eventId = `paystack_${event.providerEventId}`; const payloadHash = createHash('sha256').update(rawBody).digest('hex'); await db().collection(collections.webhookEvents).doc(eventId).create({ provider:'paystack', providerEventId:event.providerEventId, eventType:event.eventType, payloadHash, receivedAt:Timestamp.now(), processedAt:null, status:'received', relatedTransactionId:event.transactionReference ?? null }); res.status(202).json({ ok:true }); });

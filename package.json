@@ -1,0 +1,1 @@
+{"scripts":{"build":"npm --prefix functions run build","test":"npm --prefix functions test","lint":"npm --prefix functions run lint","emulators:test":"firebase emulators:exec --only firestore,storage 'npm --prefix functions run test:rules'"},"devDependencies":{"firebase-tools":"^13.35.1"},"engines":{"node":"22"}}

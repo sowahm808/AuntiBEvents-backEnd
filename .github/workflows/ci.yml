@@ -1,0 +1,40 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: npm ci
+      - run: npm --prefix functions ci
+      - run: npm --prefix functions run lint
+      - run: npm --prefix functions run build
+      - run: npm --prefix functions test
+      - run: npx firebase emulators:exec --only firestore,storage 'npm --prefix functions run test:rules'
+  deploy-development:
+    if: github.ref == 'refs/heads/develop'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Configure Workload Identity Federation, then deploy to development"
+  deploy-staging:
+    if: github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Deploy to staging with WIF"
+  deploy-production:
+    if: github.ref == 'refs/heads/main'
+    needs: deploy-staging
+    environment: production
+    runs-on: ubuntu-latest
+    permissions: { contents: read, id-token: write }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Manual approval environment gate before production deploy"
