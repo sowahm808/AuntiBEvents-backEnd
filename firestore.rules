@@ -1,0 +1,32 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function hasRole(role) { return signedIn() && request.auth.token.roles is list && role in request.auth.token.roles; }
+    function hasPermission(permission) { return signedIn() && request.auth.token.permissions is list && permission in request.auth.token.permissions; }
+    function staff() { return hasRole('admin') || hasRole('staff'); }
+    function participant(ids) { return signedIn() && request.auth.uid in ids; }
+    function noTrustedUserChanges() { return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role','roles','permissions','accountStatus','verificationStatus','payoutEligibility']); }
+
+    match /users/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid && !request.resource.data.keys().hasAny(['role','roles','permissions','accountStatus','verificationStatus','payoutEligibility']);
+      allow read: if signedIn() && (request.auth.uid == uid || staff() || hasPermission('users.manage'));
+      allow update: if signedIn() && request.auth.uid == uid && noTrustedUserChanges();
+      allow delete: if false;
+    }
+    match /{path=**}/auditLogs/{auditId} { allow read: if staff(); allow write: if false; }
+    match /auditLogs/{auditId} { allow read: if staff(); allow write: if false; }
+    match /ledgerEntries/{entryId} { allow read: if staff() || hasPermission('reports.view'); allow write: if false; }
+    match /verificationCases/{caseId} { allow read: if staff() || hasPermission('kyc.review') || (signedIn() && resource.data.userId == request.auth.uid); allow write: if false; }
+    match /paymentTransactions/{id} { allow read: if staff() || (signedIn() && resource.data.userId == request.auth.uid); allow write: if false; }
+    match /payouts/{id} { allow read: if staff() || hasPermission('payouts.view') || (signedIn() && resource.data.ownerId == request.auth.uid); allow write: if false; }
+    match /bookings/{id} { allow read: if staff() || participant(resource.data.participantIds); allow write: if false; }
+    match /bnbListings/{id} { allow read: if resource.data.status == 'published' || staff() || (signedIn() && resource.data.ownerId == request.auth.uid); allow create, update, delete: if false; match /roomTypes/{roomTypeId} { allow read: if get(/databases/$(database)/documents/bnbListings/$(id)).data.status == 'published' || staff(); allow write: if false; } }
+    match /eventListings/{id} { allow read: if resource.data.status == 'published' || staff() || (signedIn() && resource.data.ownerId == request.auth.uid); allow write: if false; match /ticketTiers/{tierId} { allow read: if get(/databases/$(database)/documents/eventListings/$(id)).data.status == 'published' || staff(); allow write: if false; } }
+    match /venueListings/{id} { allow read: if resource.data.status == 'published' || staff() || (signedIn() && resource.data.ownerId == request.auth.uid); allow write: if false; }
+    match /messageThreads/{threadId} { allow read: if staff() || participant(resource.data.participantIds); allow write: if false; }
+    match /messages/{messageId} { allow read: if staff() || participant(resource.data.participantIds); allow write: if false; }
+    match /reviews/{reviewId} { allow read: if resource.data.status == 'published' || staff(); allow write: if false; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}

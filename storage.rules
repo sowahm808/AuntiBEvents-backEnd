@@ -1,0 +1,11 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function staff() { return signedIn() && request.auth.token.roles is list && ('admin' in request.auth.token.roles || 'staff' in request.auth.token.roles); }
+    match /listings/{ownerId}/{listingId}/media/{fileId} { allow read: if true; allow create: if signedIn() && request.auth.uid == ownerId && request.resource.size < 10 * 1024 * 1024 && request.resource.contentType.matches('image/.*|video/.*'); allow update, delete: if signedIn() && request.auth.uid == ownerId; }
+    match /users/{uid}/verification/{documentId} { allow read: if false; allow create: if signedIn() && request.auth.uid == uid && request.resource.size < 8 * 1024 * 1024 && request.resource.contentType.matches('image/.*|application/pdf'); allow update: if false; allow delete: if signedIn() && (request.auth.uid == uid || staff()); }
+    match /messages/{threadId}/{fileId} { allow read: if signedIn(); allow create: if signedIn() && request.resource.size < 15 * 1024 * 1024; allow update: if false; allow delete: if staff(); }
+    match /{allPaths=**} { allow read, write: if false; }
+  }
+}

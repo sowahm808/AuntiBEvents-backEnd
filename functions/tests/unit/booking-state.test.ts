@@ -1,0 +1,3 @@
+import { describe, expect, it } from 'vitest';
+import { assertBookingTransition, createBookingTransition } from '../../src/modules/bookings/state-machine';
+describe('booking state machine', () => { it('allows valid transitions', () => { expect(() => assertBookingTransition('pending-payment','payment-processing')).not.toThrow(); }); it('rejects invalid transitions', () => { expect(() => assertBookingTransition('refunded','confirmed')).toThrow(/Invalid booking transition/); }); it('records transition audit shape', () => { expect(createBookingTransition('draft','inventory-held','hold-created','system')).toMatchObject({previousStatus:'draft',newStatus:'inventory-held'}); }); });
